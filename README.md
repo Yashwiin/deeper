@@ -36,6 +36,20 @@ npm run path       # regenerate src/data/landmarks.js (camera path + iteration b
 to any CDN or static host: Netlify, Vercel, GitHub Pages, S3 + CloudFront, nginx.
 The worker and the shaders are bundled by Vite; nothing is fetched at runtime.
 
+The site is hosted on Cloudflare Pages as the project `deeper` (production branch
+`main`, live at https://deeper-50q.pages.dev) from the repository
+https://github.com/Yashwiin/deeper. To publish a new build by direct upload:
+
+```
+npm run build
+npx wrangler pages deploy dist --project-name deeper --branch main
+```
+
+`wrangler login` once beforehand. To deploy automatically on every push instead,
+connect the Pages project to the GitHub repository in the Cloudflare dashboard
+(Workers & Pages, the project, Settings, Builds) with build command `npm run build`
+and output directory `dist`; `.node-version` pins Node 22 for that build.
+
 Query flags for testing: `?motion=full` or `?motion=reduced` overrides the
 `prefers-reduced-motion` media query (reduced motion replaces the continuous zoom with
 cross-fades between landmarks, holds fixed framings in the story chapters instead of
