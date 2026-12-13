@@ -1,0 +1,24 @@
+{
+  "name": "deeper",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Deeper: a scroll-driven real-time WebGL journey into the Mandelbrot set.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "path": "node tools/find-path.mjs",
+    "verify": "node tools/verify-maths.mjs"
+  },
+  "dependencies": {
+    "gsap": "^3.12.5",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^5.0.0",
+    "puppeteer-core": "^23.11.1",
+    "svelte": "^5.0.0",
+    "vite": "^6.0.0"
+  }
+}

@@ -1,0 +1,35 @@
+:root {
+  color-scheme: dark;
+  --bg: #06070a;
+  --ink: #dbe2ea;
+  --dim: #6b7380;
+  --cold: #8fb3d9;
+  --warm: #f2a852;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
+}
+html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); }
+html { scroll-behavior: auto; }
+body { overflow-x: hidden; }
+#app { position: relative; }
+canvas.stage { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; z-index: 1; outline: none; }
+.scroll-space { position: relative; width: 100%; pointer-events: none; }
+/* Semantic layer: present for assistive tech and crawlers, visually hidden. */
+.semantic { position: absolute; inset: 0; z-index: 0; }
+.semantic section { position: absolute; left: 0; right: 0; }
+.sr { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.a11y-controls { position: fixed; left: 0; top: 0; z-index: 3; }
+.a11y-controls button { position: absolute; left: -9999px; }
+.a11y-controls button:focus-visible { left: 12px; top: 12px; background: #000; color: var(--ink); border: 1px solid var(--cold); padding: 8px 12px; font: inherit; }
+.preloader { position: fixed; inset: 0; z-index: 4; display: grid; place-items: center; background: var(--bg); color: var(--ink); transition: opacity .9s ease; }
+.preloader.hidden { opacity: 0; pointer-events: none; }
+.preloader .box { text-align: center; letter-spacing: .18em; font-size: 12px; text-transform: uppercase; color: var(--dim); }
+.preloader .bar { width: 160px; height: 1px; background: #1c2129; margin: 18px auto; position: relative; overflow: hidden; }
+.preloader .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--cold); width: 0; transition: width .2s linear; }
+.preloader .enter { margin-top: 26px; display: inline-flex; gap: 22px; }
+.preloader button { background: transparent; border: 1px solid #263040; color: var(--ink); font: inherit; letter-spacing: .18em; text-transform: uppercase; font-size: 11px; padding: 11px 18px; cursor: pointer; transition: border-color .2s, color .2s; }
+.preloader button:hover { border-color: var(--cold); color: var(--cold); }
+.preloader button:focus-visible { outline: 1px solid var(--warm); outline-offset: 3px; }
+.preloader .title { color: var(--ink); font-size: 13px; letter-spacing: .4em; margin-bottom: 8px; }
+.preloader .note { margin-top: 18px; font-size: 10px; letter-spacing: .12em; color: #3b4452; max-width: 36ch; line-height: 1.6; }
+.nowebgl { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; line-height: 1.6; }
+@media (prefers-reduced-motion: reduce) { .preloader { transition: none; } }
