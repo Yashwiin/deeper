@@ -130,7 +130,7 @@ export class Story {
         const cur = exp.controls.cursor;
         let c;
         if (cur.inside && !exp.hover) {
-          const [nx, ny] = exp._norm(cur.x, cur.y);
+          const [nx, ny] = exp._normPlane(cur.x, cur.y);
           const [cx, cy] = this.cam.centerDouble(); const s = this.cam.scale;
           c = [cx + nx * s, cy + ny * s];
           this.lastCursor = c;
@@ -197,7 +197,7 @@ export class Story {
   /** Tap in the story: in chapter 3 a tap enters the world under the pointer. */
   onTap(x, y) {
     if (this.chapter !== 3 || this.dive.t > 0.5) return false;
-    const [nx, ny] = this.exp._norm(x, y);
+    const [nx, ny] = this.exp._normPlane(x, y);
     const [cx, cy] = this.cam.centerDouble(); const s = this.cam.scale;
     this.dive.c = [cx + nx * s, cy + ny * s];
     this.lastCursor = this.dive.c;
@@ -224,7 +224,8 @@ export class Story {
     const cam = this.cam, w = this.exp.w, h = this.exp.h;
     const [cx, cy] = cam.centerDouble();
     const [nx, ny] = cam.projectDelta(c[0] - cx, c[1] - cy);
-    return [w / 2 + nx * h / 2, h / 2 - ny * h / 2];
+    const [sx, sy] = this.exp.view.toScreen(nx, ny);
+    return [w / 2 + sx * h / 2, h / 2 - sy * h / 2];
   }
   drawOverlays() {
     const o = this.exp.overlay, w = this.exp.w, h = this.exp.h, t = this.t, i = this.chapter;

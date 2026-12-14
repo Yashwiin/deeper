@@ -29,5 +29,9 @@ void main() {
     a = cov(uv);
     rgb = vColor.rgb;
   }
-  fragColor = vec4(rgb, vColor.a * a);
+  // a soft dark halo just outside the glyph keeps type legible over bright nebula
+  float halo = smoothstep(0.24, 0.47, texture(tAtlas, uv).r) * 0.72;
+  float at = max(a, halo);
+  vec3 outc = mix(vec3(0.015, 0.015, 0.03), rgb, at > 1e-4 ? a / at : 0.0);
+  fragColor = vec4(outc, vColor.a * at);
 }

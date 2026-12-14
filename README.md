@@ -91,6 +91,21 @@ tools/
   verify-maths.mjs            CPU verification of the maths
 ```
 
+## The 3D view
+
+The fractal is still computed as a flat image (that is what keeps the precision ladder
+exact), but `src/engine/View.js` looks at that image as a plane in space through a
+perspective camera that orbits the centre of the view: scrolling the Descent tilts it
+by 9 to 21 degrees and swings it around the plane, the story chapters each take their
+own angle, the mouse leans the camera in Explore, and it keeps drifting slowly while
+you rest. The post shader walks the view ray through the iteration-count height field
+(parallax relief), so the set stands as a dark plateau above its filaments, and where
+the plane is empty a starfield and nebula haze on the sky sphere show through, moving
+at their own parallax. The image is rendered 1.3 times larger than the screen so a
+tilted view never looks past its edge. The same camera maths runs in JavaScript for
+every overlay, label and pointer, so lines stay glued to the fractal at any angle.
+Reduced motion holds a fixed gentle angle.
+
 ## The story
 
 Chapters change over through the shader transition (chromatic aberration, slice

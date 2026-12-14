@@ -9,10 +9,14 @@ import { SH } from './shaders.js';
 export const MODE = { FLOAT: 'FLOAT', DD: 'DOUBLE', PERTURB: 'PERTURB' };
 export const MODE_SWITCH = { float: 4.0, dd: 9.0 }; // zoom exponents
 
+import { View, FRAME } from './View.js';
+const DEFAULT_VIEW = new View();
+
 const PALETTES = {
+  // nebula: indigo and violet lows, cyan and rose highs, gold on the far filaments
   cold: {
-    a: [0.07, 0.085, 0.12], b: [0.22, 0.27, 0.36], c: [1.0, 1.0, 1.0], d: [0.00, 0.03, 0.09],
-    warm: [0.95, 0.66, 0.32], interior: [0.012, 0.014, 0.02]
+    a: [0.34, 0.26, 0.46], b: [0.30, 0.26, 0.40], c: [0.9, 1.0, 0.8], d: [0.10, 0.25, 0.50],
+    warm: [1.0, 0.74, 0.38], interior: [0.008, 0.008, 0.016]
   }
 };
 
@@ -66,7 +70,9 @@ export class Renderer {
       tScene: { value: null }, tAlt: { value: null }, tJulia: { value: null }, tBloom: { value: null },
       uRes: v2(), uTime: { value: 0 }, uAberration: { value: 1.2 }, uBloom: { value: 0.55 }, uGrain: { value: 0.035 }, uVignette: { value: 0.55 },
       uDissolve: { value: 0 }, uDisplace: { value: 0 }, uSplit: { value: -1 }, uJuliaMix: { value: 0 }, uJuliaScale: { value: 1 }, uAltScale: { value: 1 },
-      uLens: { value: new THREE.Vector4(0, 0, 0, 0) }, uFade: { value: 1 }, uExposure: { value: 1.0 }, uPixelate: { value: 0 }, uPosterize: { value: 0 }
+      uLens: { value: new THREE.Vector4(0, 0, 0, 0) }, uFade: { value: 1 }, uExposure: { value: 1.0 }, uPixelate: { value: 0 }, uPosterize: { value: 0 },
+      uCamPos: { value: new THREE.Vector3(0, 0, 2.5) }, uCamRight: { value: new THREE.Vector3(1, 0, 0) }, uCamUp: { value: new THREE.Vector3(0, 1, 0) }, uCamFwd: { value: new THREE.Vector3(0, 0, -1) },
+      uCamD: { value: 2.5 }, uFrame: { value: FRAME }, uRelief: { value: 0 }, uSky: { value: 1 }, uSkyHue: { value: 0 }, uScrim: { value: 1 }
     });
     void m2;
     this._targets();
@@ -80,12 +86,13 @@ export class Renderer {
     const o = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false };
     const w = Math.max(1, Math.round(this.width * this.dpr)), h = Math.max(1, Math.round(this.height * this.dpr));
     const mk = (sw = 1, sh = 1) => new THREE.WebGLRenderTarget(Math.max(1, Math.round(w * sw)), Math.max(1, Math.round(h * sh)), o);
+    // the fractal, its alternate view and the history are FRAME times the screen: the 3D view looks at a larger plane
     this.rtFractal?.dispose();
-    this.rtFractal = mk();
-    this.rtAlt?.dispose(); this.rtAlt = mk();
+    this.rtFractal = mk(FRAME, FRAME);
+    this.rtAlt?.dispose(); this.rtAlt = mk(FRAME, FRAME);
     this.rtJulia?.dispose(); this.rtJulia = mk();
     this.history?.forEach((t) => t.dispose());
-    this.history = [mk(), mk()];
+    this.history = [mk(FRAME, FRAME), mk(FRAME, FRAME)];
     this.histIndex = 0;
     this.rtBright?.dispose(); this.rtBright = mk(0.25, 0.25);
     this.rtBlurA?.dispose(); this.rtBlurA = mk(0.25, 0.25);
@@ -270,7 +277,7 @@ export class Renderer {
 
   bloom(srcTex) {
     this.matBright.uniforms.tSrc.value = srcTex;
-    this.matBright.uniforms.uTexel.value.set(1 / this.pw, 1 / this.ph);
+    this.matBright.uniforms.uTexel.value.set(1 / this.rtFractal.width, 1 / this.rtFractal.height);
     this._pass(this.matBright, this.rtBright, 1);
     this.matBlur.uniforms.tSrc.value = this.rtBright.texture;
     this.matBlur.uniforms.uDir.value.set(1 / this.rtBright.width, 0);
@@ -305,6 +312,10 @@ export class Renderer {
     u.uExposure.value = fx.exposure;
     u.uPixelate.value = fx.pixelate || 0;
     u.uPosterize.value = fx.posterize || 0;
+    (fx.view || DEFAULT_VIEW).uniforms(u);
+    u.uSky.value = fx.sky ?? 1;
+    u.uSkyHue.value = fx.skyHue || 0;
+    u.uScrim.value = fx.scrim ?? 1;
     this._pass(this.matPost, null, 1);
     this.frame++;
   }

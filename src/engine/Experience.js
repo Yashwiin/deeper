@@ -3,6 +3,7 @@
 import { gsap } from 'gsap';
 import { Renderer, MODE } from './Renderer.js';
 import { Camera } from './Camera.js';
+import { View, FRAME } from './View.js';
 import { Quality, WorkBudget } from './Quality.js';
 import { ReferenceOrbits } from './precision/ReferenceOrbits.js';
 import { bitsForZoom, toDouble, ANCHOR_BITS, parseDecimal } from './precision/bigfixed.js';
@@ -33,6 +34,7 @@ export class Experience {
     this.time = 0; this.started = false; this.entered = false;
     this.intro = { t: 0, done: reducedMotion, skip: false };
     this.exploreCam = null; this.flight = null;
+    this.view = new View(); this.viewVec = [0, 0]; this.viewRelief = 0;
     this.juliaC = [-0.7746724469, 0.1374292923];
     this.lensOn = true;
     this.hover = null;
@@ -127,7 +129,7 @@ export class Experience {
       },
       onDoubleTap: (x, y) => {
         if (this.section !== 'explore') return;
-        const [nx, ny] = this._norm(x, y);
+        const [nx, ny] = this._normPlane(x, y);
         const cam = this.exploreCam;
         const start = { z: cam.zoom }, target = Math.min(ZOOM_MAX, cam.zoom + 2.5);
         this.flight?.kill(); this.flight = null;
@@ -140,14 +142,14 @@ export class Experience {
         // until its end; wheel up at the shallowest zoom scrolls back up.
         if (dy > 0 && this.progressTarget < 0.985) return false;
         if (dy < 0 && this.exploreCam.zoom <= ZOOM_MIN + 1e-6) return false;
-        const [nx, ny] = this._norm(x, y);
+        const [nx, ny] = this._normPlane(x, y);
         this.flight?.kill(); this.flight = null;
         this._exploreZoom(dy * 0.0012, nx, ny);
         return true;
       },
       onPinch: (ratio, x, y) => {
         if (this.section !== 'explore') return;
-        const [nx, ny] = this._norm(x, y);
+        const [nx, ny] = this._normPlane(x, y);
         this._exploreZoom(Math.log10(ratio), nx, ny);
       },
       onKey: (e) => {
@@ -166,6 +168,44 @@ export class Experience {
     };
   }
   _norm(x, y) { return [(x - this.w / 2) / (this.h / 2), (this.h / 2 - y) / (this.h / 2)]; }
+  /** Pointer -> the point of the fractal plane under it (half-height units), through the 3D view. */
+  _normPlane(x, y) { return this.view.toPlane(...this._norm(x, y)); }
+  /** Normalized plane point -> pixels, through the 3D view. */
+  _planeToPx(nx, ny) { const [sx, sy] = this.view.toScreen(nx, ny); return [this.w / 2 + sx * this.h / 2, this.h / 2 - sy * this.h / 2]; }
+
+  /** Where the 3D camera wants to be this frame: tilt as a 2D vector (pitch along azimuth), plus relief. */
+  _viewTarget(sec, P, story) {
+    const DEG = Math.PI / 180, cur = this.controls.cursor;
+    const mouse = !cur.touch && cur.inside ? [(cur.x - this.w / 2) / (this.w / 2), (this.h / 2 - cur.y) / (this.h / 2)] : [0, 0];
+    let pitch = 0, az = 0, relief = 0.07, lean = 2.5 * DEG;
+    if (!this.intro.done) { pitch = 0; relief = 0; lean = 0; }
+    else if (this.reduced) { pitch = sec === 'story' && this.story.chapter <= 3 ? 0 : 7 * DEG; az = 0.8; lean = 0; }
+    else if (sec === 'story') {
+      const i = this.story.chapter, t = this.story.t;
+      // flat for the plane drawing, the 1980 pixels and the atlas (the cursor is c); tilted for the rest
+      pitch = [0, 10, 0, 0, 14, 12, 10, 9][i] * DEG * (1 - story.juliaMix) * (1 - story.cut);
+      az = 0.9 + 1.4 * t + i * 0.8;
+      if (i === 0 || i === 2) relief = 0;
+    } else if (sec === 'descent') {
+      const u = range(P, SECTIONS.descent);
+      pitch = (15 + 6 * Math.sin(u * Math.PI * 6)) * DEG;
+      az = u * Math.PI * 4 + this.time * 0.03;          // the camera orbits as you fall, and keeps drifting while you rest
+    } else {
+      // explore: the mouse leans the camera
+      const r = Math.min(1, Math.hypot(mouse[0], mouse[1]));
+      pitch = 12 * DEG * r; az = Math.atan2(mouse[1], mouse[0]) + Math.PI; lean = 0;
+    }
+    const v = [pitch * Math.cos(az) + lean * -mouse[0], pitch * Math.sin(az) + lean * -mouse[1]];
+    return { v, relief };
+  }
+  _easeView(dt, target) {
+    const k = this.reduced ? 1 : 1 - Math.exp(-dt * 3.5);
+    this.viewVec[0] += (target.v[0] - this.viewVec[0]) * k; this.viewVec[1] += (target.v[1] - this.viewVec[1]) * k;
+    this.viewRelief += (target.relief - this.viewRelief) * k;
+    const pitch = Math.hypot(this.viewVec[0], this.viewVec[1]);
+    this.view.set(pitch, pitch > 1e-6 ? Math.atan2(this.viewVec[1], this.viewVec[0]) : 0);
+    this.view.relief = this.viewRelief;
+  }
   _nativeCursor(hit) {
     if (!this.reduced && !this.controls.cursor.touch && this.intro.done) return 'none';   // the WebGL ring replaces it
     return hit ? 'pointer' : (this.section === 'explore' ? 'grab' : 'default');
@@ -315,9 +355,14 @@ export class Experience {
     }
 
     // ---- movement & quality
+    // the 3D view (moving it costs nothing: the flat image is simply looked at from elsewhere)
+    this._easeView(dt, this._viewTarget(sec, P, story || { juliaMix: 0, cut: 0 }));
+    // the fractal image covers FRAME screen half-heights, so render it that much further out
+    const rcam = cam.clone(); rcam.zoom -= Math.log10(FRAME);
+    const ralt = alt ? alt.clone() : null; if (ralt) ralt.zoom -= Math.log10(FRAME);
     const altMoved = alt !== null && (!this.prevAlt || this._movedFrom(alt, this.prevAlt));
     if (alt) this.prevAlt = (this.prevAlt || new Camera()).copy(alt); else { this.prevAlt = null; this.altFull = false; }
-    const moving = this._moved(cam) || noise > 0 || altMoved;
+    const moving = this._moved(rcam) || noise > 0 || altMoved;
     const q = this.quality.update(moving, iterations / 2000);
     this.fps = this.quality.fps;
 
@@ -325,7 +370,7 @@ export class Experience {
     const refEntry = this._refEntry(ref, cam);
     const refTex = refEntry ? refEntry.texture : null;
     const refChanged = refTex !== this.lastRefTex; this.lastRefTex = refTex;
-    const px = r.pw * r.ph, budget = this.budget, prog = this.prog;
+    const px = r.pw * r.ph * FRAME * FRAME, budget = this.budget, prog = this.prog;
     let maxIter = Math.max(2, Math.round(iterations * q.iterScale));
     let resScale = q.resScale, band = null, blend = q.blend, jitter = [0, 0], skip = false;
     if (moving || this.quality.stillFrames <= 2 || !r.historyValid) {
@@ -351,19 +396,19 @@ export class Experience {
     if (skip) sceneTex = r.historyTexture();
     else {
       const prevMode = r.mode;
-      r.renderFractal(cam, { resScale, maxIter, jitter, ref: refEntry, hue, noise, time: this.time, ddOk: this.ddOk, band });
+      r.renderFractal(rcam, { resScale, maxIter, jitter, ref: refEntry, hue, noise, time: this.time, ddOk: this.ddOk, band });
       budget.submit(px * resScale * resScale * (band ? band[1] - band[0] : 1) * maxIter);
       if (r.modeChanged && prevMode !== r.mode) { this.modeBlendUntil = this.time + 0.35; }
       if (!band && this.time < (this.modeBlendUntil || 0)) blend = Math.min(blend, 0.35);
-      sceneTex = r.resolve(cam, this.prevCam, blend, band);
+      sceneTex = r.resolve(rcam, this.prevCam, blend, band);
       if (band) prog.band++;
     }
-    this.prevCam = (this.prevCam || new Camera()).copy(cam);
+    this.prevCam = (this.prevCam || new Camera()).copy(rcam);
     if (alt && (moving || !this.altFull)) {
       const altKey = altRef || null;
       const altIter = Math.max(2, Math.round((altKey?.iterations || iterations) * (moving ? q.iterScale : 1)));
       const altScale = moving ? Math.min(Math.max(0.5, q.resScale), budget.resCap(px, altIter)) : 1;
-      r.renderFractal(alt, { alt: true, resScale: altScale, maxIter: altIter, ref: this._refEntry(altRef, alt), hue: 0, ddOk: this.ddOk });
+      r.renderFractal(ralt, { alt: true, resScale: altScale, maxIter: altIter, ref: this._refEntry(altRef, alt), hue: 0, ddOk: this.ddOk });
       budget.submit(px * altScale * altScale * altIter);
       this.altFull = !moving;
     }
@@ -380,7 +425,8 @@ export class Experience {
     // ---- composite
     const grainBase = this.reduced ? 0.015 : 0.035;
     r.composite(sceneTex, {
-      time: this.time, aberration, bloom, grain: pixelate > 0 ? 0 : grainBase, vignette: 0.55, dissolve, displace, split, juliaMix, lens, fade, exposure, pixelate, posterize
+      time: this.time, aberration, bloom, grain: pixelate > 0 ? 0 : grainBase, vignette: 0.42, dissolve, displace, split, juliaMix, lens, fade, exposure, pixelate, posterize,
+      view: this.view, sky: pixelate > 0 || posterize > 0 ? 0 : 1, skyHue: cam.zoom * 0.04, scrim: sec === 'descent' ? 0.45 : 1
     });
 
     // ---- overlays & text
@@ -518,8 +564,9 @@ export class Experience {
       const a = smooth(p);
       const [dx, dy] = key.cam.deltaFrom(cam.anchorRe, cam.anchorIm);
       const [nx, ny] = cam.projectDelta(dx - cam.offX, dy - cam.offY);
-      const ax = w / 2 + nx * h / 2, ay = h / 2 - ny * h / 2;
-      const onScreen = Math.abs(nx) < 0.75 * (w / h) && Math.abs(ny) < 0.7;
+      const [sx, sy] = this.view.toScreen(nx, ny);
+      const ax = w / 2 + sx * h / 2, ay = h / 2 - sy * h / 2;
+      const onScreen = Math.abs(sx) < 0.75 * (w / h) && Math.abs(sy) < 0.7;
       const lx = onScreen ? Math.min(w - 300, Math.max(m, ax + 28)) : w - m - Math.min(360, w * 0.45);
       const ly = (onScreen ? Math.min(h - 160, Math.max(m + 60, ay - 10)) : h * 0.5 - 40) + stack * 120;
       const digits = Math.min(22, Math.max(4, Math.ceil(key.zoom) + 3));
